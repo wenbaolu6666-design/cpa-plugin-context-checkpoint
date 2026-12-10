@@ -1,0 +1,6 @@
+bin/
+out/
+*.dll
+*.so
+*.dylib
+*.zip
