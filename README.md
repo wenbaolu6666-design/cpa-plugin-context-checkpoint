@@ -53,4 +53,10 @@ priority 由 CPA 处理；数值越高越早运行，建议放在其他会改写
 
 - 当前验证覆盖 Codex 的 HTTP / SSE 请求；WebSocket 链路未验证。
 - 恢复的是用户任务原文，不是助手此前的工作摘要。
-- 与 step-plan 插件自带检查点同时启用会双重注入；部署时请通过 xclude_models 二选一。
+- step-plan 插件自 v0.1.21 起已移除自带检查点逻辑，由本插件统一负责，无需再配置 xclude_models。
+
+## 已验证
+
+- 原始 OpenAI 兼容渠道 xing4.1-preview：双请求回注成功。
+- 其他插件模型 ws-quickwork-smart：双请求正确复述任务标记。
+- step-plan/step-5-research：真实 Codex 自动压缩后正确复述压缩前设置的任务标记。
