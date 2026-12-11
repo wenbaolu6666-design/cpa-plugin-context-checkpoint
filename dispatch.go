@@ -35,6 +35,7 @@ type metadata struct {
 	Version          string
 	Author           string
 	GitHubRepository string
+	License          string
 	ConfigFields     []configField
 }
 
@@ -157,6 +158,7 @@ func registration() registrationResult {
 			Version:          pluginVersion,
 			Author:           "wenbaolu6666-design",
 			GitHubRepository: "https://github.com/wenbaolu6666-design/cpa-plugin-context-checkpoint",
+			License:          "MIT",
 			ConfigFields: []configField{
 				{Name: "enabled", Type: "bool", Default: "true", Description: "Enable task checkpoint restoration"},
 				{Name: "include_models", Type: "string", Default: "", Description: "Comma-separated model globs to include; empty means all"},
