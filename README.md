@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="96" height="96" alt="Context Checkpoint"/></p>
+
 # Context Checkpoint
 
 CLIProxyAPI 全局请求拦截插件：在 Codex 自动压缩上下文、客户端没有把历史任务放进实际请求时，按线程回注最近一次用户任务，让模型继续原任务而不是把它当成新会话。
@@ -31,15 +33,15 @@ priority 由 CPA 处理；数值越高越早运行，建议放在其他会改写
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| nabled | 	rue | 是否启用 |
-| include_models | 空 | 逗号分隔的模型通配符；空表示全部 |
-| xclude_models | 空 | 逗号分隔的排除通配符 |
-| max_checkpoint_bytes | 16384 | 检查点文本上限 |
-| max_user_messages | 3 | 保留最近几条用户消息 |
-| max_user_message_runes | 4000 | 每条用户消息保留开头字符数 |
-| checkpoint_ttl_hours | 24 | 检查点有效期 |
-| max_sessions | 256 | 最大缓存线程数 |
-| log_restores | 	rue | 回注时写一行诊断 |
+| nabled | 	rue | 是否启用任务检查点回注；关闭后插件只透传 |
+| include_models | [] | 模型通配符数组，如 ["aws-*"]；空表示全部 |
+| xclude_models | [] | 排除的模型通配符数组；一般留空 |
+| max_checkpoint_bytes | 16384 | 单线程检查点字符上限；建议 8192–32768 |
+| max_user_messages | 3 | 保留最近几条用户消息；建议 1–5 |
+| max_user_message_runes | 4000 | 每条消息保留开头字符数；建议 2000–8000 |
+| checkpoint_ttl_hours | 24 | 检查点有效小时数；建议 12–48 |
+| max_sessions | 256 | 最大缓存线程数；建议 64–512 |
+| log_restores | 	rue | 回注时写一行诊断；排查开启，稳定后可关闭 |
 
 ## 诊断
 

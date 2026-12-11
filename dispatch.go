@@ -1,16 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
 	schemaVersion     = 8
-	pluginVersion     = "0.1.0"
+	pluginVersion     = "0.1.1"
 	methodRegister    = "plugin.register"
 	methodReconfigure = "plugin.reconfigure"
 	methodBefore      = "request.intercept_before"
@@ -36,6 +39,7 @@ type metadata struct {
 	Author           string
 	GitHubRepository string
 	License          string
+	Logo             string
 	ConfigFields     []configField
 }
 
@@ -159,16 +163,44 @@ func registration() registrationResult {
 			Author:           "wenbaolu6666-design",
 			GitHubRepository: "https://github.com/wenbaolu6666-design/cpa-plugin-context-checkpoint",
 			License:          "MIT",
+			Logo:             "https://raw.githubusercontent.com/wenbaolu6666-design/cpa-plugin-context-checkpoint/main/assets/logo.svg",
 			ConfigFields: []configField{
-				{Name: "enabled", Type: "bool", Default: "true", Description: "Enable task checkpoint restoration"},
-				{Name: "include_models", Type: "string", Default: "", Description: "Comma-separated model globs to include; empty means all"},
-				{Name: "exclude_models", Type: "string", Default: "", Description: "Comma-separated model globs to exclude"},
-				{Name: "max_checkpoint_bytes", Type: "int", Default: "16384", Description: "Maximum checkpoint text size"},
-				{Name: "max_user_messages", Type: "int", Default: "3", Description: "Maximum user messages kept per thread"},
-				{Name: "max_user_message_runes", Type: "int", Default: "4000", Description: "Maximum characters kept from the head of each user message"},
-				{Name: "checkpoint_ttl_hours", Type: "int", Default: "24", Description: "Checkpoint time to live in hours"},
-				{Name: "max_sessions", Type: "int", Default: "256", Description: "Maximum cached threads"},
-				{Name: "log_restores", Type: "bool", Default: "true", Description: "Append one diagnostic line when a checkpoint is restored"},
+				{
+					Name: "enabled", Type: "boolean", Default: "true",
+					Description: "是否启用任务检查点回注。开启后，当 Codex 压缩上下文导致请求里没有任何 assistant 历史时，插件会把同一线程最近一次用户任务重新放进请求；关闭后插件仍会拦截但直接放行。默认开启。",
+				},
+				{
+					Name: "include_models", Type: "array", Default: "[]",
+					Description: "只对这些模型启用，支持通配符（如 aws-*、step-plan/*）。留空表示全部模型。建议只对确实出现压缩丢任务的模型启用，减少无意义的上下文注入。",
+				},
+				{
+					Name: "exclude_models", Type: "array", Default: "[]",
+					Description: "排除这些模型，支持通配符。用于避免与插件自带检查点逻辑重复注入；step-plan v0.1.21 起已移除自带逻辑，一般无需排除。",
+				},
+				{
+					Name: "max_checkpoint_bytes", Type: "integer", Default: "16384",
+					Description: "单个线程检查点的最大字符数。调大可保留更长任务描述，但会增加每次回注的 token；建议 8192–32768，默认 16384。",
+				},
+				{
+					Name: "max_user_messages", Type: "integer", Default: "3",
+					Description: "每个线程保留最近几条用户消息。调大可保留更多任务演变，但可能带入过时指令；建议 1–5，默认 3。",
+				},
+				{
+					Name: "max_user_message_runes", Type: "integer", Default: "4000",
+					Description: "每条用户消息只保留开头多少个字符。任务指令通常在开头、填充正文在尾部；调大更完整但更费 token，建议 2000–8000，默认 4000。",
+				},
+				{
+					Name: "checkpoint_ttl_hours", Type: "integer", Default: "24",
+					Description: "检查点有效小时数。超过后不再回注，避免把很久以前的任务带进新会话；建议 12–48，默认 24。",
+				},
+				{
+					Name: "max_sessions", Type: "integer", Default: "256",
+					Description: "最多缓存多少个线程。超出后淘汰最久未更新的线程；内存敏感时调小，建议 64–512，默认 256。",
+				},
+				{
+					Name: "log_restores", Type: "boolean", Default: "true",
+					Description: "是否在每次真实回注时写一行诊断到临时目录 context-checkpoint-diag.log。排查时开启，稳定后可关闭；正常请求不写盘。",
+				},
 			},
 		},
 		Capabilities: capabilities{RequestIntercept: true},
@@ -177,54 +209,81 @@ func registration() registrationResult {
 
 func parseConfig(raw []byte) config {
 	cfg := defaultConfig()
-	kv := parseYAMLStrings(raw)
-	if v, ok := kv["enabled"]; ok {
-		cfg.Enabled = parseBool(v, true)
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return cfg
 	}
-	if v, ok := kv["include_models"]; ok {
-		cfg.IncludeModels = splitList(v)
+	var values map[string]any
+	if yaml.Unmarshal(raw, &values) != nil || values == nil {
+		return cfg
 	}
-	if v, ok := kv["exclude_models"]; ok {
-		cfg.ExcludeModels = splitList(v)
+	if value, ok := values["enabled"].(bool); ok {
+		cfg.Enabled = value
+	} else if value, ok := values["enabled"].(string); ok {
+		cfg.Enabled = parseBool(value, true)
 	}
-	if v, ok := kv["max_checkpoint_bytes"]; ok {
-		cfg.MaxCheckpointBytes = parseInt(v, cfg.MaxCheckpointBytes)
+	cfg.IncludeModels = toStringSlice(values["include_models"])
+	cfg.ExcludeModels = toStringSlice(values["exclude_models"])
+	if value, ok := values["max_checkpoint_bytes"]; ok {
+		cfg.MaxCheckpointBytes = toInt(value, cfg.MaxCheckpointBytes)
 	}
-	if v, ok := kv["max_user_messages"]; ok {
-		cfg.MaxUserMessages = parseInt(v, cfg.MaxUserMessages)
+	if value, ok := values["max_user_messages"]; ok {
+		cfg.MaxUserMessages = toInt(value, cfg.MaxUserMessages)
 	}
-	if v, ok := kv["max_user_message_runes"]; ok {
-		cfg.MaxUserMessageRunes = parseInt(v, cfg.MaxUserMessageRunes)
+	if value, ok := values["max_user_message_runes"]; ok {
+		cfg.MaxUserMessageRunes = toInt(value, cfg.MaxUserMessageRunes)
 	}
-	if v, ok := kv["checkpoint_ttl_hours"]; ok {
-		cfg.CheckpointTTL = timeDurationHours(parseInt(v, 24))
+	if value, ok := values["checkpoint_ttl_hours"]; ok {
+		cfg.CheckpointTTL = timeDurationHours(toInt(value, 24))
 	}
-	if v, ok := kv["max_sessions"]; ok {
-		cfg.MaxSessions = parseInt(v, cfg.MaxSessions)
+	if value, ok := values["max_sessions"]; ok {
+		cfg.MaxSessions = toInt(value, cfg.MaxSessions)
 	}
-	if v, ok := kv["log_restores"]; ok {
-		cfg.LogRestores = parseBool(v, true)
+	if value, ok := values["log_restores"].(bool); ok {
+		cfg.LogRestores = value
+	} else if value, ok := values["log_restores"].(string); ok {
+		cfg.LogRestores = parseBool(value, true)
 	}
 	return cfg
 }
 
-func parseYAMLStrings(raw []byte) map[string]string {
-	out := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
+func toInt(value any, fallback int) int {
+	switch number := value.(type) {
+	case int:
+		if number > 0 {
+			return number
 		}
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
+	case int64:
+		if number > 0 {
+			return int(number)
 		}
-		key = strings.ToLower(strings.TrimSpace(key))
-		value = strings.TrimSpace(value)
-		value = strings.Trim(value, string(rune(34))+string(rune(39)))
-		out[key] = value
+	case float64:
+		if number > 0 {
+			return int(number)
+		}
+	case string:
+		return parseInt(number, fallback)
 	}
-	return out
+	return fallback
+}
+
+func toStringSlice(value any) []string {
+	switch list := value.(type) {
+	case []any:
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			if text, ok := item.(string); ok {
+				if text = strings.TrimSpace(text); text != "" {
+					out = append(out, text)
+				}
+			}
+		}
+		return out
+	case []string:
+		return list
+	case string:
+		return splitList(list)
+	}
+	return nil
 }
 
 func parseBool(value string, fallback bool) bool {

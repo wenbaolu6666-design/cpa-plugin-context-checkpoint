@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Context Checkpoint">
+  <defs>
+    <linearGradient id="bg" x1="36" y1="24" x2="220" y2="236" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="72" y1="62" x2="188" y2="188" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E0E7FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="14" width="228" height="228" rx="58" fill="url(#bg)"/>
+  <circle cx="210" cy="46" r="17" fill="#22D3EE"/>
+  <path d="M52 92c0-16 13-29 29-29h94c16 0 29 13 29 29v58c0 16-13 29-29 29h-62l-38 27v-27H81c-16 0-29-13-29-29z" fill="#FFFFFF" opacity="0.16"/>
+  <path d="M70 88c0-13 11-24 24-24h72c13 0 24 11 24 24v48c0 13-11 24-24 24h-38l-30 22v-22H94c-13 0-24-11-24-24z" fill="url(#bubble)"/>
+  <path d="M112 98h32v34l-16-10-16 10z" fill="#4F46E5"/>
+  <path d="M120 112l7 7 14-15" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="182" cy="170" r="24" fill="#10B981" stroke="#FFFFFF" stroke-width="6"/>
+  <path d="M171 170l7 7 15-16" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
