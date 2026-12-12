@@ -36,7 +36,7 @@ func TestParseConfigCommaSeparatedBackwardCompatibility(t *testing.T) {
 }
 
 func TestRegistrationConfigFieldsAreDocumented(t *testing.T) {
-	fields := registration().Metadata.ConfigFields
+	fields := registration([]string{"*", "aws-quickwork-smart"}).Metadata.ConfigFields
 	if len(fields) != 9 {
 		t.Fatalf("expected 9 config fields, got %d", len(fields))
 	}

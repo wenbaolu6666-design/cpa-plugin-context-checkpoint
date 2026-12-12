@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,7 +14,7 @@ import (
 
 const (
 	schemaVersion     = 8
-	pluginVersion     = "0.1.1"
+	pluginVersion     = "0.1.4"
 	methodRegister    = "plugin.register"
 	methodReconfigure = "plugin.reconfigure"
 	methodBefore      = "request.intercept_before"
@@ -30,6 +31,7 @@ type configField struct {
 	Name        string
 	Type        string
 	Default     string
+	EnumValues  []string
 	Description string
 }
 
@@ -125,7 +127,7 @@ func (p *plugin) configure(raw []byte) []byte {
 	p.cfg = cfg
 	p.store = newCheckpointStore(cfg)
 	p.mu.Unlock()
-	return okEnvelope(registration())
+	return okEnvelope(registration(p.detectModels()))
 }
 
 func (p *plugin) intercept(raw []byte) []byte {
@@ -154,7 +156,7 @@ func (p *plugin) intercept(raw []byte) []byte {
 	return okEnvelope(interceptResponse{Body: modified})
 }
 
-func registration() registrationResult {
+func registration(models []string) registrationResult {
 	return registrationResult{
 		SchemaVersion: schemaVersion,
 		Metadata: metadata{
@@ -170,12 +172,12 @@ func registration() registrationResult {
 					Description: "是否启用任务检查点回注。开启后，当 Codex 压缩上下文导致请求里没有任何 assistant 历史时，插件会把同一线程最近一次用户任务重新放进请求；关闭后插件仍会拦截但直接放行。默认开启。",
 				},
 				{
-					Name: "include_models", Type: "array", Default: "[]",
-					Description: "只对这些模型启用，支持通配符（如 aws-*、step-plan/*）。留空表示全部模型。建议只对确实出现压缩丢任务的模型启用，减少无意义的上下文注入。",
+					Name: "include_models", Type: "array", Default: "[]", EnumValues: models,
+					Description: "从多选下拉中勾选要启用的模型；选项由网关切注册模型自动生成。留空表示全部模型，也可输入 *。建议只对确实出现压缩丢任务的模型启用。",
 				},
 				{
-					Name: "exclude_models", Type: "array", Default: "[]",
-					Description: "排除这些模型，支持通配符。用于避免与插件自带检查点逻辑重复注入；step-plan v0.1.21 起已移除自带逻辑，一般无需排除。",
+					Name: "exclude_models", Type: "array", Default: "[]", EnumValues: models,
+					Description: "从多选下拉中勾选要排除的模型；留空表示不排除。用于避免与插件自带检查点逻辑重复注入；step-plan v0.1.21 起已移除自带逻辑，一般无需排除。",
 				},
 				{
 					Name: "max_checkpoint_bytes", Type: "integer", Default: "16384",
@@ -205,6 +207,47 @@ func registration() registrationResult {
 		},
 		Capabilities: capabilities{RequestIntercept: true},
 	}
+}
+
+type hostAuthModelsResponse struct {
+	Credentials []struct {
+		Models []string `json:"models"`
+	} `json:"credentials"`
+}
+
+// detectModels 通过宿主回调读取当前已注册模型，供配置弹窗生成下拉选项。
+func (p *plugin) detectModels() []string {
+	raw, err := callHost("host.auth.models", []byte("{}"))
+	if err != nil || len(raw) == 0 {
+		return []string{"*"}
+	}
+	body := raw
+	var envelope struct {
+		OK     bool            `json:"ok"`
+		Result json.RawMessage `json:"result"`
+	}
+	if json.Unmarshal(raw, &envelope) == nil && len(envelope.Result) > 0 {
+		body = envelope.Result
+	}
+	var response hostAuthModelsResponse
+	if json.Unmarshal(body, &response) != nil {
+		return []string{"*"}
+	}
+	unique := map[string]struct{}{}
+	for _, credential := range response.Credentials {
+		for _, model := range credential.Models {
+			if model = strings.TrimSpace(model); model != "" {
+				unique[model] = struct{}{}
+			}
+		}
+	}
+	models := make([]string, 0, len(unique)+1)
+	models = append(models, "*")
+	for model := range unique {
+		models = append(models, model)
+	}
+	sort.Strings(models[1:])
+	return models
 }
 
 func parseConfig(raw []byte) config {

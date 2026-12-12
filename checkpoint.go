@@ -64,13 +64,18 @@ func (s *checkpointStore) Process(headers map[string][]string, metadata map[stri
 	if len(body) == 0 {
 		return body, false
 	}
+	normalizedChanged := false
+	if normalized, changed := normalizeAgentMessages(body); changed {
+		body = normalized
+		normalizedChanged = true
+	}
 	key := threadKey(headers, metadata, body)
 	if key == "" {
-		return body, false
+		return body, normalizedChanged
 	}
 	protocol := detectProtocol(body)
 	if protocol == "" {
-		return body, false
+		return body, normalizedChanged
 	}
 	userTexts := extractUserTexts(body, protocol)
 	assistantTurns := countAssistantTurns(body, protocol)
@@ -92,7 +97,7 @@ func (s *checkpointStore) Process(headers map[string][]string, metadata map[stri
 		s.items[key] = checkpoint{updatedAt: time.Now(), text: joinUserTexts(userTexts, s.cfg)}
 		s.pruneLocked()
 	}
-	return body, false
+	return body, normalizedChanged
 }
 
 func (s *checkpointStore) pruneLocked() {
@@ -174,6 +179,58 @@ func detectProtocol(body []byte) string {
 		return "responses"
 	}
 	return ""
+}
+
+func normalizeAgentMessages(body []byte) ([]byte, bool) {
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(body, &probe) != nil || probe == nil {
+		return body, false
+	}
+	rawInput, ok := probe["input"]
+	if !ok {
+		return body, false
+	}
+	var items []map[string]any
+	if json.Unmarshal(rawInput, &items) != nil {
+		return body, false
+	}
+	changed := false
+	for _, item := range items {
+		itemType, _ := item["type"].(string)
+		if itemType != "agent_message" {
+			continue
+		}
+		item["type"] = "message"
+		item["role"] = "user"
+		delete(item, "author")
+		delete(item, "recipient")
+		delete(item, "internal_chat_message_metadata_passthrough")
+		if content, ok := item["content"].([]any); ok {
+			for _, part := range content {
+				partMap, ok := part.(map[string]any)
+				if !ok || partMap["type"] != "encrypted_content" {
+					continue
+				}
+				partMap["type"] = "input_text"
+				partMap["text"] = partMap["encrypted_content"]
+				delete(partMap, "encrypted_content")
+			}
+		}
+		changed = true
+	}
+	if !changed {
+		return body, false
+	}
+	encodedInput, err := json.Marshal(items)
+	if err != nil {
+		return body, false
+	}
+	probe["input"] = encodedInput
+	updated, err := json.Marshal(probe)
+	if err != nil {
+		return body, false
+	}
+	return updated, true
 }
 
 func decodeItems(raw json.RawMessage) []map[string]any {

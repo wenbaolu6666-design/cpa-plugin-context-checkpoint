@@ -9,6 +9,7 @@ CLIProxyAPI 全局请求拦截插件：在 Codex 自动压缩上下文、客户�
 - 纯请求拦截器，不提供模型、不持有凭据。
 - 覆盖所有经过 CPA 的模型：插件模型与原始 OpenAI 兼容 API 渠道。
 - 支持 OpenAI Responses（input）与 Chat Completions（messages）。
+- 在 CPA 协议转换前标准化 Codex MultiAgentV2 `agent_message`，确保 `spawn_agent` / `followup_task` 的任务正文能到达 AWS 等插件模型。
 - 按 Thread-Id / canonical_session_id 隔离线程。
 - 只在请求不含任何 assistant 历史时回注；正常轮次原样放行。
 - 每条用户任务保留开头 4000 字符，最多 3 条 / 16KB / 24 小时 / 256 线程。
@@ -34,8 +35,8 @@ priority 由 CPA 处理；数值越高越早运行，建议放在其他会改写
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | nabled | 	rue | 是否启用任务检查点回注；关闭后插件只透传 |
-| include_models | [] | 模型通配符数组，如 ["aws-*"]；空表示全部 |
-| xclude_models | [] | 排除的模型通配符数组；一般留空 |
+| include_models | [] | 多选下拉自动列出网关已有模型；空表示全部 |
+| xclude_models | [] | 多选下拉自动列出网关已有模型；一般留空 |
 | max_checkpoint_bytes | 16384 | 单线程检查点字符上限；建议 8192–32768 |
 | max_user_messages | 3 | 保留最近几条用户消息；建议 1–5 |
 | max_user_message_runes | 4000 | 每条消息保留开头字符数；建议 2000–8000 |
